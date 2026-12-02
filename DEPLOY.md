@@ -22,13 +22,13 @@
 
 1. **SSL:** in **SSL/TLS Status**, run AutoSSL for `artsresearch.lk`, `www.artsresearch.lk` and `api.artsresearch.lk`. Create the `api` subdomain first under **Domains**.
 2. **Python app:** in **Setup Python App** → Create, set:
-   - Python **3.12**
+   - Python **3.14** (any 3.10+ works; tested on 3.14)
    - Application root `apps/api`
    - Application URL `api.artsresearch.lk`
    - Startup file `passenger_wsgi.py`
    - Entry point `application`
 
-   If the version or path differs from `~/virtualenv/apps/api/3.12/bin/activate`, edit the `VENV` line in `deploy/cpanel_deploy.sh` to match.
+   If the version or path differs from `~/virtualenv/apps/api/3.14/bin/activate`, edit the `VENV` line in `deploy/cpanel_deploy.sh` to match.
 3. **Backend `.env`:** create `~/apps/api/.env` from `backend/.env.example`. To see dotfiles in File Manager, turn on **Settings → Show Hidden Files**. You need:
    - at least one LLM key (Gemini or OpenAI)
    - `MONGODB_URI` (MongoDB Atlas M0 works)

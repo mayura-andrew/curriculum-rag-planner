@@ -5,7 +5,7 @@ set -euo pipefail
 
 API_DIR="$HOME/apps/api"                                   # Setup Python App > Application root
 WEB_DIR="$HOME/public_html"                                # document root of artsresearch.lk
-VENV="$HOME/virtualenv/apps/api/3.12/bin/activate"         # shown on the Setup Python App page
+VENV="$HOME/virtualenv/apps/api/3.14/bin/activate"         # shown on the Setup Python App page
 LOG="$HOME/deploy.log"
 
 REPO="$(cd "$(dirname "$0")/.." && pwd)"
