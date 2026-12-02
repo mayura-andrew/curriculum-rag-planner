@@ -397,6 +397,27 @@ class MultiGradeBoundaryRetriever:
         matching_docs = direct_res.get("documents", []) or []
         matching_metas = direct_res.get("metadatas", []) or []
 
+        # 1b. Always include the dedicated official Learning Outcomes chunk(s) for this
+        # level (built at ingestion). The limit above can otherwise leave them out.
+        try:
+            lo_res = self.collection.get(
+                where={
+                    "$and": [
+                        {"grade_level": clean_grade},
+                        {"subject": clean_subject},
+                        {"competency_level": target_level},
+                        {"chunk_kind": "learning_outcomes"}
+                    ]
+                },
+                limit=3
+            )
+            for d, m in zip(lo_res.get("documents", []) or [], lo_res.get("metadatas", []) or []):
+                if d not in matching_docs:
+                    matching_docs.insert(0, d)
+                    matching_metas.insert(0, m)
+        except Exception as exc:
+            logger.warning("Learning-outcomes chunk lookup failed for %s: %s", target_level, exc)
+
         # 2. Candidate teacher guide chunks query
         if not matching_docs:
             tig_res = self.collection.get(

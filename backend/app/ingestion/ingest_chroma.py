@@ -1,7 +1,7 @@
 import os
 import sys
 import re
-from typing import List, Dict, Any, Tuple
+from typing import List, Dict, Any, Optional, Tuple
 import chromadb
 from pypdf import PdfReader
 from docx import Document
@@ -31,6 +31,54 @@ sub_splitter = RecursiveCharacterTextSplitter(
     chunk_overlap=100,
     separators=["\n\n", "\n", ". ", " ", ""]
 )
+
+
+_OUTCOMES_STOP = re.compile(
+    r"(?:Instructions?\s+for\s+(?:Lesson\s+Planning|Assessment)|Suggested\s+Learning\s+Activit|"
+    r"Subject\s+Content|Quality\s+Inputs?|Competenc(?:e|y)\s*Level)",
+    re.IGNORECASE,
+)
+
+
+def build_learning_outcomes_chunk(comp_lvl: str, sec_body: str) -> Optional[str]:
+    """
+    Rebuild a competency's official header + Learning Outcomes in the line layout
+    the generator's outcome extractor expects (see outcome_allocator.py):
+
+        Competency Level : 8.1.1
+        <competency title>
+        No. of Periods : 02
+        Learning Outcomes :
+        • ...
+
+    The TIG PDFs put the title and the first outcome on the same line as their
+    labels, which the extractor cannot read. Returns None when the section has
+    no Learning Outcomes block (e.g. syllabus grid rows).
+    """
+    lo = re.search(r"Learning\s+Outcomes?\s*[:\-]?", sec_body, re.IGNORECASE)
+    if not lo:
+        return None
+    head = sec_body[:lo.start()]
+    periods_m = re.search(r"No\.?\s*of\s*Periods\s*[:;]?\s*(\d+)", head, re.IGNORECASE)
+    if not periods_m:
+        return None  # official TIG sections always state the period count
+    title = re.sub(r"\s+", " ", head[:periods_m.start()]).strip(" :;-")
+
+    rest = sec_body[lo.end():]
+    stop = _OUTCOMES_STOP.search(rest)
+    block = rest[:stop.start()] if stop else rest[:1500]
+    bullets = [re.sub(r"\s+", " ", b).strip() for b in re.split(r"[\u2022\uf0b7]", block)]
+    bullets = [b for b in bullets if len(b) > 3]
+    if not bullets:
+        return None
+
+    lines = [f"Competency Level : {comp_lvl}"]
+    if title:
+        lines.append(title)
+    lines.append(f"No. of Periods : {periods_m.group(1)}")
+    lines.append("Learning Outcomes :")
+    lines.extend(f"\u2022 {b}" for b in bullets)
+    return "\n".join(lines)
 
 
 def extract_text_from_file(file_path: str) -> str:
@@ -145,8 +193,25 @@ def run_full_ingestion():
                     occurrence = seen_levels.get(comp_lvl, 0)
                     seen_levels[comp_lvl] = occurrence + 1
                     dup_suffix = f"_s{occurrence + 1}" if occurrence else ""
+                    lvl_id = f"{sanitized_name}_comp_{comp_lvl.replace('.', '_')}{dup_suffix}"
+
+                    # Official header + Learning Outcomes in the layout the generator parses.
+                    outcomes_chunk = build_learning_outcomes_chunk(comp_lvl, sec_body)
+                    if outcomes_chunk:
+                        all_ids.append(f"{lvl_id}_outcomes")
+                        all_documents.append(outcomes_chunk)
+                        all_metadatas.append({
+                            "source": file_name,
+                            "grade_level": grade_level,
+                            "subject": "Civic Education",
+                            "doc_type": doc_type,
+                            "category": category,
+                            "competency_level": comp_lvl,
+                            "chunk_kind": "learning_outcomes",
+                        })
+
                     for idx, chk in enumerate(sub_chunks, 1):
-                        all_ids.append(f"{sanitized_name}_comp_{comp_lvl.replace('.', '_')}{dup_suffix}_{idx}")
+                        all_ids.append(f"{lvl_id}_{idx}")
                         all_documents.append(chk)
                         all_metadatas.append({
                             "source": file_name,
