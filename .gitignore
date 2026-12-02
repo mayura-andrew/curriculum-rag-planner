@@ -33,3 +33,6 @@ venv/
 # Built locally, uploaded to the server once (see DEPLOY.md)
 backend/chroma_db/
 !.env.example
+
+# Next.js static export (copied to web-dist/ by deploy/build-web.sh)
+frontend/out/

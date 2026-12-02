@@ -1,64 +1,66 @@
-# Deploying to cPanel (Register.lk Core 3+ or similar)
+# Deploying to cPanel with Git Version Control
 
-| Part | cPanel tool | App root (example) | URL | Entry |
-|---|---|---|---|---|
-| Backend (FastAPI) | Setup Python App | `apps/api` | `api.example.com` | `passenger_wsgi.py` → `application` |
-| Frontend (Next.js) | Setup Node.js App | `apps/web` | `example.com` | `server.js` |
+| Part | Where it runs | URL |
+|---|---|---|
+| Frontend (static Next.js export) | files in `~/public_html` | https://www.artsresearch.lk |
+| Backend (FastAPI) | Setup Python App, root `~/apps/api` | https://api.artsresearch.lk |
 
-Keep the app roots **outside** `public_html`. cPanel writes its own `.htaccess` into the domain's document root.
+**How a deploy works:**
+- cPanel's **Git Version Control** pulls this GitHub repo onto the server. You don't need SSH or GitHub Actions.
+- When you click **Deploy HEAD Commit**, cPanel runs `.cpanel.yml`, which calls `deploy/cpanel_deploy.sh`. The script:
+  1. Copies `backend/` to `~/apps/api`. It never overwrites `.env`, `chroma_db/`, `generated_plans/` or `app_database.db`.
+  2. Runs `pip install`, but only when `requirements-prod.txt` changed.
+  3. Restarts the API.
+  4. Copies `web-dist/` (the prebuilt static site) into `~/public_html`.
+- The script writes its log to `~/deploy.log`.
 
-## How it fits shared hosting
-
-- **No torch on the server.** Retrieval uses `all-MiniLM-L6-v2` through ChromaDB's bundled ONNX build (onnxruntime). It produces the same vectors as sentence-transformers, so the index stays compatible. The production venv is about 630 MB and 22k files.
-- **FastAPI on Passenger:** `backend/passenger_wsgi.py` wraps the ASGI app with `a2wsgi`. It also swaps in `pysqlite3-binary`, because ChromaDB needs sqlite 3.35+.
-- **Next.js is built in GitHub Actions** (`output: 'standalone'`), never on the server.
-- On the first request after a restart, the ONNX model (~80 MB) downloads to `~/.cache/chroma/`. The first call is slow and later calls are fast.
+**Notes:**
+- The frontend is built on your PC (`deploy/build-web.sh`) and committed as `web-dist/`. The server never runs `next build`, because shared-hosting memory limits kill it.
+- No torch on the server. Retrieval uses ChromaDB's ONNX build of `all-MiniLM-L6-v2`. The first API request after a restart downloads the model (~80 MB) once.
 
 ## One-time setup
 
-1. **Subdomain and SSL:** create `api.example.com`, then run AutoSSL for both domains.
-2. **Setup Python App:** pick the highest Python available (3.11 or 3.12). Set app root `apps/api`, URL `api.example.com`, startup file `passenger_wsgi.py`, entry point `application`. Copy the `source …/bin/activate` path that the page shows.
-3. **Setup Node.js App:** Node 20, app root `apps/web`, URL `example.com`, startup file `server.js`. Don't click "Run NPM Install", because the bundle already includes `node_modules`.
-4. **Backend `.env`:** copy `backend/.env.example` to `~/apps/api/.env` and fill it in. You need at least one LLM key (there is no Ollama on shared hosting), a `MONGODB_URI` (the MongoDB Atlas M0 free tier works), and a random `JWT_SECRET_KEY`.
-5. **Vector index:** build it locally, then upload it once:
-   ```bash
-   cd backend
-   pip install -r requirements-prod.txt pypdf langchain-text-splitters
-   PYTHONPATH=. python app/ingestion/ingest_chroma.py
-   python patch_812_metadata.py && python patch_842_metadata.py && python patch_843_outcomes.py
-   tar czf chroma_db.tgz chroma_db
-   scp -P <port> chroma_db.tgz <user>@<host>:apps/api/ && ssh -p <port> <user>@<host> 'cd apps/api && tar xzf chroma_db.tgz && rm chroma_db.tgz'
-   ```
-   The index is about 31 MB. Re-upload it only when the curriculum PDFs change.
-6. **SSH key for CI:** in cPanel → SSH Access, generate or import a key and authorize it. Put the private key in a GitHub secret.
+1. **SSL:** in **SSL/TLS Status**, run AutoSSL for `artsresearch.lk`, `www.artsresearch.lk` and `api.artsresearch.lk`. Create the `api` subdomain first under **Domains**.
+2. **Python app:** in **Setup Python App** → Create, set:
+   - Python **3.12**
+   - Application root `apps/api`
+   - Application URL `api.artsresearch.lk`
+   - Startup file `passenger_wsgi.py`
+   - Entry point `application`
 
-## GitHub configuration
+   If the version or path differs from `~/virtualenv/apps/api/3.12/bin/activate`, edit the `VENV` line in `deploy/cpanel_deploy.sh` to match.
+3. **Backend `.env`:** create `~/apps/api/.env` from `backend/.env.example`. To see dotfiles in File Manager, turn on **Settings → Show Hidden Files**. You need:
+   - at least one LLM key (Gemini or OpenAI)
+   - `MONGODB_URI` (MongoDB Atlas M0 works)
+   - `JWT_SECRET_KEY`: generate it with `python3 -c "import secrets; print(secrets.token_urlsafe(48))"`
+4. **Vector index:** zip `backend/chroma_db` on your PC and upload it to `~/apps/api` with File Manager. Extract it there so the result is `~/apps/api/chroma_db/`. You only need to redo this when the curriculum PDFs change.
+5. **Connect the repo:** in **Git Version Control** → Create, set:
+   - Clone URL: `https://github.com/mayura-andrew/curriculum-rag-planner.git`
+   - Repository path: `repositories/curriculum-rag-planner`
+   - Name: `curriculum-rag-planner`
 
-Set these under **Settings → Secrets and variables → Actions**.
+   After it clones, go to **Manage**, choose the branch to deploy (`main`, or `deploy/cpanel` for testing), and click **Update**.
+6. **First deploy:** in Git Version Control → **Manage** → **Pull or Deploy**:
+   1. Click **Update from Remote**.
+   2. Click **Deploy HEAD Commit**.
 
-**Secrets:** `CPANEL_HOST`, `CPANEL_USER`, `CPANEL_PORT`, `CPANEL_SSH_KEY`
+   The first deploy runs `pip install` and takes several minutes. Watch `~/deploy.log`.
 
-**Variables:**
+## Every update after that
 
-| Name | Example |
-|---|---|
-| `NEXT_PUBLIC_API_BASE_URL` | `https://api.example.com` (no `/api/v1`) |
-| `API_APP_DIR` | `apps/api` |
-| `WEB_APP_DIR` | `apps/web` |
-| `PYTHON_VENV_ACTIVATE` | `virtualenv/apps/api/3.11/bin/activate` |
+1. Backend-only change: commit and push.
+2. Frontend change: run `bash deploy/build-web.sh`, then commit and push. This includes `web-dist/`.
+3. In cPanel → Git Version Control → **Manage** → **Pull or Deploy**, click **Update from Remote**, then **Deploy HEAD Commit**.
 
-Pushing to `main` (or running the workflow by hand) builds the frontend, rsyncs both apps, runs `pip install`, and restarts both through `tmp/restart.txt`.
+## Checks
 
-The rsync step never deletes these server-side files: `.env`, `chroma_db/`, `generated_plans/` (saved lesson plans) and `app_database.db`.
-
-## Check that it works
-
-- Open `https://api.example.com/health` and expect `{"status":"healthy",…}`.
-- Open `https://api.example.com/api/v1/llm-status`. `active_provider` should be `gemini` or `openai`, not `ollama`.
-- Load the site, sign up, and generate a Grade 8 Civic plan.
-- If something fails, read `apps/api/stderr.log` and the Python app's log in cPanel.
+- Open `https://api.artsresearch.lk/health` and expect `{"status":"healthy",…}`.
+- Open `https://api.artsresearch.lk/api/v1/llm-status`. `active_provider` should be `gemini` or `openai`, not `ollama`.
+- Load `https://www.artsresearch.lk`, sign up, log in, and generate a Grade 8 Civic plan.
+- If something fails, read `~/deploy.log` (deploy) and `~/apps/api/stderr.log` (backend errors).
 
 ## Known limits
 
-- Plan generation can take 30–90 s. If the host's proxy times out first (often 60–300 s), ask Register.lk support about the Passenger/LiteSpeed request timeout.
-- Saved plans are JSON files in `generated_plans/` on the server. Back that folder up.
+- Plan generation can take 30–90 s. If requests fail with 502 or 504, ask Register.lk to raise the request timeout.
+- Saved plans are JSON files in `~/apps/api/generated_plans/`. Back that folder up.
+- If the repo working copy on the server has local changes, cPanel refuses to deploy. Don't edit files inside `~/repositories/`.

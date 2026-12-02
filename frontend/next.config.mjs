@@ -110,8 +110,10 @@ const nextConfig = {
     '10.30.1.217:3000',
   ],
   reactStrictMode: true,
-  // Self-contained server bundle (.next/standalone/server.js) for cPanel "Setup Node.js App".
-  output: 'standalone',
+  // Static export (out/): plain HTML/JS served by Apache from public_html, no Node.js app needed.
+  output: 'export',
+  // /login -> login/index.html so Apache serves every page without rewrite rules.
+  trailingSlash: true,
   // Avoid sharp/native image binaries on CloudLinux shared hosting.
   images: { unoptimized: true },
 };
