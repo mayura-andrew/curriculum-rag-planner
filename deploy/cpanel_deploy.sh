@@ -5,7 +5,13 @@ set -euo pipefail
 
 API_DIR="$HOME/apps/api"                                   # Setup Python App > Application root
 WEB_DIR="$HOME/public_html"                                # document root of artsresearch.lk
-VENV="$HOME/virtualenv/apps/api/3.14/bin/activate"         # shown on the Setup Python App page
+# Python app virtualenv: newest version under ~/virtualenv/apps/api that LiteSpeed can run
+# (LiteSpeed needs /opt/alt/pythonXY/bin/lswsgi; this host has none for 3.14).
+VENV=""
+for d in $(ls -d "$HOME"/virtualenv/apps/api/*/ 2>/dev/null | sort -rV); do
+  v="$(basename "$d")"
+  if [ -x "/opt/alt/python${v/./}/bin/lswsgi" ]; then VENV="${d}bin/activate"; break; fi
+done
 LOG="$HOME/deploy.log"
 
 REPO="$(cd "$(dirname "$0")/.." && pwd)"
@@ -29,7 +35,9 @@ tar -C "$REPO/backend" -cf - \
 mkdir -p "$API_DIR/tmp" "$API_DIR/generated_plans"
 
 # pip install only when requirements-prod.txt changed (it is slow)
-REQ_HASH="$(md5sum "$API_DIR/requirements-prod.txt" | cut -d' ' -f1)"
+[ -n "$VENV" ] || { echo "ERROR: no Python app virtualenv with LiteSpeed support found in ~/virtualenv/apps/api"; exit 1; }
+echo "using $VENV"
+REQ_HASH="$(cat "$API_DIR/requirements-prod.txt" <(echo "$VENV") | md5sum | cut -d' ' -f1)"
 if [ "$(cat "$API_DIR/tmp/.req_hash" 2>/dev/null)" != "$REQ_HASH" ]; then
   echo "installing Python requirements..."
   # shellcheck disable=SC1090
