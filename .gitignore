@@ -36,3 +36,4 @@ backend/chroma_db/
 
 # Next.js static export (copied to web-dist/ by deploy/build-web.sh)
 frontend/out/
+backend/chroma_db.zip
