@@ -37,7 +37,7 @@ mkdir -p "$API_DIR/tmp" "$API_DIR/generated_plans"
 # pip install only when requirements-prod.txt changed (it is slow)
 [ -n "$VENV" ] || { echo "ERROR: no Python app virtualenv with LiteSpeed support found in ~/virtualenv/apps/api"; exit 1; }
 echo "using $VENV"
-REQ_HASH="$(cat "$API_DIR/requirements-prod.txt" <(echo "$VENV") | md5sum | cut -d' ' -f1)"
+REQ_HASH="$({ cat "$API_DIR/requirements-prod.txt"; echo "$VENV"; } | md5sum | cut -d' ' -f1)"
 if [ "$(cat "$API_DIR/tmp/.req_hash" 2>/dev/null)" != "$REQ_HASH" ]; then
   echo "installing Python requirements..."
   # shellcheck disable=SC1090
