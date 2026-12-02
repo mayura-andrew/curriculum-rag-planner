@@ -39,7 +39,24 @@ class MiniLMEmbedder:
             self._st_model = SentenceTransformer(MODEL_NAME)
             logger.info("Embedder: sentence-transformers (%s)", MODEL_NAME)
         else:
+            import onnxruntime as ort
             from chromadb.utils.embedding_functions import ONNXMiniLM_L6_V2
+
+            # ChromaDB builds its own SessionOptions with onnxruntime's default of
+            # one thread per CPU core. On shared hosting that exhausts the account's
+            # limits, so hand it options with a small, fixed thread count.
+            threads = int(os.getenv("EMBEDDER_THREADS", "1"))
+            if not getattr(ort, "_curriculum_threads_patched", False):
+                _orig_session_options = ort.SessionOptions
+
+                def _limited_session_options():
+                    so = _orig_session_options()
+                    so.intra_op_num_threads = threads
+                    so.inter_op_num_threads = 1
+                    return so
+
+                ort.SessionOptions = _limited_session_options
+                ort._curriculum_threads_patched = True
             self._onnx_fn = ONNXMiniLM_L6_V2()
             logger.info("Embedder: ONNX all-MiniLM-L6-v2 (onnxruntime)")
 
