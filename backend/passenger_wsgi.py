@@ -31,7 +31,26 @@ try:
 except ImportError:
     pass
 
+import threading  # noqa: E402
+
 from a2wsgi import ASGIMiddleware  # noqa: E402
 from main import app  # noqa: E402
 
-application = ASGIMiddleware(app)
+# a2wsgi starts its event-loop thread when ASGIMiddleware is constructed.
+# LiteSpeed (lswsgi) imports this module once and then forks workers; threads
+# don't survive fork(), so a module-level wrapper hangs every request. Build the
+# wrapper lazily, once per process.
+_wrapper = None
+_wrapper_pid = None
+_wrapper_lock = threading.Lock()
+
+
+def application(environ, start_response):
+    global _wrapper, _wrapper_pid
+    pid = os.getpid()
+    if _wrapper is None or _wrapper_pid != pid:
+        with _wrapper_lock:
+            if _wrapper is None or _wrapper_pid != pid:
+                _wrapper = ASGIMiddleware(app)
+                _wrapper_pid = pid
+    return _wrapper(environ, start_response)
