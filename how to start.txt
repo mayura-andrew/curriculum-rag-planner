@@ -1,8 +1,10 @@
 frontend -
 cd frontend
-npm run dev 
+npm run dev
 
-backend-
-cd "backend pycharm"
+backend -
+cd backend
 .\venv\Scripts\activate
 python main.py
+
+Deploying: see DEPLOY.md

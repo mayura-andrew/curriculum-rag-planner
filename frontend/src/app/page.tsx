@@ -5,6 +5,7 @@ import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { getStoredAuth, getCurrentUserApi, clearStoredAuth, UserDto } from "@/services/authApi";
+import { API_BASE_URL } from "@/services/lessonPlanApi";
 
 import LessonPlanForm from "../components/LessonPlanForm";
 import StructuralEditor from "../components/StructuralEditor";
@@ -46,10 +47,7 @@ import {
   LessonPlanSchemaDto,
 } from "@/types/lessonPlan";
 
-const API_BASE_URL =
-  typeof window !== "undefined" && window.location.hostname
-    ? `http://${window.location.hostname}:8000`
-    : process.env.NEXT_PUBLIC_API_BASE_URL || "http://localhost:8000";
+
 
 export default function Home() {
   const router = useRouter();

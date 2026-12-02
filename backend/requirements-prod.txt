@@ -1,0 +1,20 @@
+# Production deps for cPanel (Passenger / CloudLinux). No torch, no training libs.
+# Embeddings run via chromadb's bundled ONNX all-MiniLM-L6-v2 (onnxruntime).
+fastapi>=0.110.0
+pydantic>=2.6.0
+pydantic-settings>=2.2.0
+python-dotenv>=1.0.1
+chromadb>=0.5.0
+numpy
+requests
+openai>=1.14.0
+pymongo>=4.6.0
+pyjwt>=2.8.0
+bcrypt>=4.0.0
+SQLAlchemy>=2.0.0
+pymysql>=1.1.0
+python-docx
+reportlab
+a2wsgi>=1.10
+# chromadb needs sqlite >= 3.35; CloudLinux system Python is often older.
+pysqlite3-binary; sys_platform == "linux"

@@ -110,6 +110,10 @@ const nextConfig = {
     '10.30.1.217:3000',
   ],
   reactStrictMode: true,
+  // Self-contained server bundle (.next/standalone/server.js) for cPanel "Setup Node.js App".
+  output: 'standalone',
+  // Avoid sharp/native image binaries on CloudLinux shared hosting.
+  images: { unoptimized: true },
 };
 
 export default nextConfig;
