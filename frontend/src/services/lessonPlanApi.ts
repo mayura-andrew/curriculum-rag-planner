@@ -1,10 +1,13 @@
 // =====================================================================
 // DYNAMIC CONFIGURATION (LAN / LOCALHOST RESOLUTION)
 // =====================================================================
+// Production: NEXT_PUBLIC_API_BASE_URL is baked in at build time (e.g. https://api.example.com).
+// Dev/LAN fallback: same host as the page, port 8000.
 export const API_BASE_URL =
-  typeof window !== 'undefined' && window.location.hostname
+  process.env.NEXT_PUBLIC_API_BASE_URL ||
+  (typeof window !== 'undefined' && window.location.hostname
     ? `http://${window.location.hostname}:8000`
-    : (process.env.NEXT_PUBLIC_API_BASE_URL || 'http://localhost:8000');
+    : 'http://localhost:8000');
 
 export function getLlmHeaders(): Record<string, string> {
   const headers: Record<string, string> = {

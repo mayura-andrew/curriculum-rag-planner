@@ -24,3 +24,12 @@ npm-debug.log*
 .env
 .env.*
 chroma_db/
+# Python
+__pycache__/
+*.pyc
+venv/
+.venv/
+
+# Built locally, uploaded to the server once (see DEPLOY.md)
+backend/chroma_db/
+!.env.example
